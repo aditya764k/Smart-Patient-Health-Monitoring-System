@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import Navbar from './components/Navbar'
 import Dashboard from './pages/Dashboard'
 import Analytics from './pages/Analytics'
-import DigitalTwin from './pages/DigitalTwin'
+import DigitalTriplet from './pages/DigitalTriplet'
 import CloudMonitor from './pages/CloudMonitor'
 import LandingPage from './pages/LandingPage'
 import { VitalsProvider } from './hooks/useWebSocket'
@@ -36,7 +36,7 @@ export default function App() {
                 <Routes>
                   <Route path="/dashboard" element={<Dashboard />} />
                   <Route path="/analytics" element={<Analytics />} />
-                  <Route path="/digital-twin" element={<DigitalTwin />} />
+                  <Route path="/digital-triplet" element={<DigitalTriplet />} />
                   <Route path="/cloud-monitor" element={<CloudMonitor />} />
                   <Route path="*" element={<Navigate to="/dashboard" replace />} />
                 </Routes>

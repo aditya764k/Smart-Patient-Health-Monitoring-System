@@ -139,14 +139,7 @@ export default function LandingPage({ onLogin }) {
               </p>
             </div>
 
-            {/* Demo credentials hint */}
-            <div style={{
-              background: '#eff6ff', border: '1px solid #bfdbfe',
-              borderRadius: 8, padding: '10px 14px', marginBottom: 22,
-              fontSize: 12, color: '#1e40af',
-            }}>
-              <strong>Demo credentials:</strong> admin / admin123
-            </div>
+
 
             {/* Login form */}
             <form onSubmit={handleLogin}>

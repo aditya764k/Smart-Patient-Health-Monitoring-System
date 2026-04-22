@@ -59,11 +59,20 @@ class PatientSimulator:
                 )
 
     def _generate_vitals(self, patient: dict, force_critical: bool = False) -> dict:
+        pid = patient["id"]
+        prev = self.history.get(pid, [])
+        last = prev[-1] if prev else None
+
         if force_critical:
             hr = random.uniform(100, 120)
             spo2 = random.uniform(88, 93)
             activity = random.uniform(0, 3)
             temp = random.uniform(38.0, 39.5)
+        elif last:
+            hr = max(60.0, min(100.0, last["heart_rate"] + random.uniform(-1.5, 1.5)))
+            spo2 = max(94.0, min(100.0, last["spo2"] + random.uniform(-0.3, 0.3)))
+            activity = max(0.0, min(10.0, last["activity"] + random.uniform(-0.5, 0.5)))
+            temp = max(36.0, min(38.5, last["temperature"] + random.uniform(-0.05, 0.05)))
         else:
             hr = random.uniform(60, 100)
             spo2 = random.uniform(94, 100)

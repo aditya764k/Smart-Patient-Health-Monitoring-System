@@ -60,14 +60,18 @@ function LogTable({ logs }) {
             <tr>
               <th>Timestamp</th>
               <th>Patient</th>
+              <th>HR</th>
+              <th>SpO₂</th>
+              <th>Temp</th>
               <th>Real BP</th>
               <th>AI BP</th>
-              <th>Status</th>
+              <th>P. Status</th>
+              <th>Sync</th>
             </tr>
           </thead>
           <tbody>
             {logs.length === 0 ? (
-              <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '20px' }}>
+              <tr><td colSpan={9} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '20px' }}>
                 No uploads yet — ThingSpeak sync pending
               </td></tr>
             ) : [...logs].reverse().map((log, i) => (
@@ -76,8 +80,18 @@ function LogTable({ logs }) {
                   {new Date(log.timestamp).toLocaleTimeString()}
                 </td>
                 <td style={{ color: 'var(--primary)' }}>P{log.patient_id}</td>
+                <td>{log.heart_rate}</td>
+                <td>{log.spo2}%</td>
+                <td>{log.temperature}°C</td>
                 <td>{log.real_bp} mmHg</td>
                 <td style={{ color: 'var(--amber)' }}>{log.predicted_bp} mmHg</td>
+                <td>
+                  {log.status ? (
+                    <span className={`badge badge-${log.status.toLowerCase()}`} style={{ transform: 'scale(0.8)', transformOrigin: 'left' }}>
+                      {log.status}
+                    </span>
+                  ) : <span className="text-muted">—</span>}
+                </td>
                 <td>
                   {log.success
                     ? <span style={{ color: 'var(--green)' }}>✅ {log.http_status}</span>
@@ -162,8 +176,14 @@ export default function CloudMonitor() {
             )}
             <div className="divider" />
             <div className="text-muted" style={{ fontSize: 12 }}>
-              <strong style={{ color: 'var(--text)' }}>Field 4:</strong> Real BP sensor readings
-              <br /><strong style={{ color: 'var(--text)' }}>Field 5:</strong> AI predicted BP
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
+                <div><strong style={{ color: 'var(--text)' }}>Field 1:</strong> Heart Rate</div>
+                <div><strong style={{ color: 'var(--text)' }}>Field 2:</strong> SpO₂</div>
+                <div><strong style={{ color: 'var(--text)' }}>Field 3:</strong> Temperature</div>
+                <div><strong style={{ color: 'var(--text)' }}>Field 4:</strong> Real BP</div>
+                <div><strong style={{ color: 'var(--text)' }}>Field 5:</strong> AI Predicted BP</div>
+                <div><strong style={{ color: 'var(--text)' }}>Field 6:</strong> Patient Status <span className="text-muted" style={{fontSize: 10}}>(0=Stable, 1=Warn, 2=Critical)</span></div>
+              </div>
             </div>
           </div>
         </div>
@@ -172,28 +192,32 @@ export default function CloudMonitor() {
       {/* ThingSpeak iframe */}
       <div className="card" style={{ padding: '18px 20px', marginBottom: 16 }}>
         <div className="section-title">ThingSpeak Live Visualization</div>
-        {embedUrl ? (
-          <iframe
-            src={embedUrl}
-            width="100%" height="260"
-            style={{ border: 'none', borderRadius: 8, background: 'var(--navy-2)' }}
-            title="ThingSpeak Chart"
-          />
+        {tsStatus?.channel_id ? (
+          <>
+            <div style={{ marginBottom: '16px', background: 'rgba(217, 119, 6, 0.1)', color: '#b45309', padding: '10px 14px', borderRadius: 8, fontSize: 13 }}>
+              <strong>Permission Note:</strong> If charts fail to load or show "Private", go to your <a href="https://thingspeak.com/" target="_blank" rel="noreferrer" style={{ textDecoration: 'underline' }}>ThingSpeak</a> → <strong>Sharing</strong> → <strong>Share channel view with everyone</strong>.
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              {[
+                { field: 1, title: 'Heart Rate', color: 'dc2626' },
+                { field: 2, title: 'SpO2', color: '16a34a' },
+                { field: 3, title: 'Temperature', color: 'd97706' },
+                { field: 4, title: 'Real BP', color: '1e40af' },
+                { field: 5, title: 'AI BP', color: '8b5cf6' },
+                { field: 6, title: 'Status', color: '64748b' },
+              ].map(c => (
+                <iframe
+                  key={c.field}
+                  src={`https://thingspeak.com/channels/${tsStatus.channel_id}/charts/${c.field}?bgcolor=%23ffffff&color=%23${c.color}&dynamic=true&results=60&type=line&update=15`}
+                  width="100%" height="240"
+                  style={{ border: '1px solid var(--border)', borderRadius: 8 }}
+                  title={`ThingSpeak ${c.title}`}
+                />
+              ))}
+            </div>
+          </>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <iframe
-              src={`https://thingspeak.com/channels/3317337/charts/4?bgcolor=%23ffffff&color=%231e40af&dynamic=true&results=60&type=line&update=15`}
-              width="100%" height="240"
-              style={{ border: '1px solid var(--border)', borderRadius: 8 }}
-              title="ThingSpeak Real BP"
-            />
-            <iframe
-              src={`https://thingspeak.com/channels/3317337/charts/5?bgcolor=%23ffffff&color=%23d97706&dynamic=true&results=60&type=line&update=15`}
-              width="100%" height="240"
-              style={{ border: '1px solid var(--border)', borderRadius: 8 }}
-              title="ThingSpeak AI BP"
-            />
-          </div>
+          <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-muted)' }}>Channel not configured</div>
         )}
       </div>
 
