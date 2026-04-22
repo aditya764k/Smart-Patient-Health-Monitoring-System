@@ -116,6 +116,10 @@ function DigitalTwin3D({ vitals, onSensorClick, scenarioDelta }) {
   const sphereDataRef = useRef({})
   const frameRef     = useRef(null)
   const clockRef     = useRef({ startTime: performance.now(), getElapsedTime() { return (performance.now() - this.startTime) / 1000 } })
+  const vitalsRef    = useRef(vitals)
+  
+  useEffect(() => { vitalsRef.current = vitals }, [vitals])
+
   const raycasterRef = useRef(new THREE.Raycaster())
   const mouseRef     = useRef(new THREE.Vector2())
   const cameraRef    = useRef(null)
@@ -175,28 +179,48 @@ function DigitalTwin3D({ vitals, onSensorClick, scenarioDelta }) {
     })
 
     const body = new THREE.Group()
+    scene.add(body)
 
-    function addPart(geo, px, py, pz, rx = 0, ry = 0, rz = 0) {
+    const torsoGroup = new THREE.Group()
+    torsoGroup.position.set(0, 0.14, 0)
+    body.add(torsoGroup)
+    
+    const legsGroup = new THREE.Group()
+    legsGroup.position.set(0, 0.14, 0)
+    body.add(legsGroup)
+
+    function addPart(parent, geo, px, py, pz, rx = 0, ry = 0, rz = 0) {
       const m = new THREE.Mesh(geo, bodyMat)
       m.position.set(px, py, pz)
       m.rotation.set(rx, ry, rz)
       m.castShadow = true
-      body.add(m)
-      // subtle wireframe edge
+      parent.add(m)
       const wfGeo = new THREE.WireframeGeometry(geo)
       const wfMat = new THREE.LineBasicMaterial({ color: 0x1e40af, transparent: true, opacity: 0.08 })
       m.add(new THREE.LineSegments(wfGeo, wfMat))
+      return m
     }
 
-    addPart(new THREE.SphereGeometry(0.24, 20, 20),            0,      1.48, 0)         // head
-    addPart(new THREE.CylinderGeometry(0.09, 0.10, 0.20, 10),  0,      1.25, 0)         // neck
-    addPart(new THREE.CapsuleGeometry(0.28, 0.52, 10, 20),     0,      0.64, 0)         // torso
-    addPart(new THREE.CapsuleGeometry(0.26, 0.12, 10, 20),     0,      0.14, 0)         // pelvis
-    addPart(new THREE.CapsuleGeometry(0.07, 0.68, 8, 8),      -0.44,   0.50, 0, 0, 0,  0.15)  // L arm
-    addPart(new THREE.CapsuleGeometry(0.07, 0.68, 8, 8),       0.44,   0.50, 0, 0, 0, -0.15)  // R arm
-    addPart(new THREE.CapsuleGeometry(0.10, 0.90, 8, 8),      -0.16,  -0.65, 0)         // L leg
-    addPart(new THREE.CapsuleGeometry(0.10, 0.90, 8, 8),       0.16,  -0.65, 0)         // R leg
-    scene.add(body)
+    addPart(torsoGroup, new THREE.CapsuleGeometry(0.26, 0.12, 10, 20), 0, 0, 0) // pelvis
+    const torsoMesh = addPart(torsoGroup, new THREE.CapsuleGeometry(0.28, 0.52, 10, 20), 0, 0.50, 0)
+    addPart(torsoGroup, new THREE.CylinderGeometry(0.09, 0.10, 0.20, 10), 0, 1.11, 0) // neck
+    addPart(torsoGroup, new THREE.SphereGeometry(0.24, 20, 20), 0, 1.34, 0) // head
+    addPart(torsoGroup, new THREE.CapsuleGeometry(0.07, 0.68, 8, 8), -0.44, 0.36, 0, 0, 0, 0.15)
+    addPart(torsoGroup, new THREE.CapsuleGeometry(0.07, 0.68, 8, 8), 0.44, 0.36, 0, 0, 0, -0.15)
+    
+    addPart(legsGroup, new THREE.CapsuleGeometry(0.10, 0.90, 8, 8), -0.16, -0.79, 0)
+    addPart(legsGroup, new THREE.CapsuleGeometry(0.10, 0.90, 8, 8), 0.16, -0.79, 0)
+
+    const warningLights = []
+    for (let i = 0; i < 4; i++) {
+        const wl = new THREE.PointLight(0xff0000, 0, 3)
+        wl.position.set(Math.cos(i*Math.PI/2)*1.5, 0.2, Math.sin(i*Math.PI/2)*1.5)
+        scene.add(wl)
+        warningLights.push(wl)
+    }
+    
+    // Store refs for animation
+    body.userData = { torsoGroup, legsGroup, torsoMesh, warningLights }
 
     // ── Floor with subtle shadow ──────────────────────────────────────────────
     const floorGeo = new THREE.PlaneGeometry(10, 10)
@@ -300,6 +324,47 @@ function DigitalTwin3D({ vitals, onSensorClick, scenarioDelta }) {
     const animate = () => {
       frameRef.current = requestAnimationFrame(animate)
       const t = clockRef.current.getElapsedTime()
+      const v = vitalsRef.current
+      const state = v?.motion_state || "RESTING"
+
+      let tb_x = 0, tb_y = 0, tb_z = 0
+      let tt_x = 0, tl_x = 0
+      let chestS = 1
+
+      if (state === "RESTING") {
+          tb_x = -Math.PI / 2
+          tb_y = -1.1
+          chestS = 1 + Math.sin(t * 1.5) * 0.05
+      } else if (state === "SITTING") {
+          tb_y = -0.4
+          tt_x = 0.2
+          tl_x = -Math.PI / 2 + 0.2
+      } else if (state === "ACTIVE") {
+          tb_y = 0
+          tb_z = Math.sin(t * 2.5) * 0.08
+          tt_x = 0
+          tl_x = 0
+      } else if (state === "FALL") {
+          tb_x = -Math.PI / 4 - 0.2
+          tb_y = -0.8
+          tt_x = 0
+          tl_x = 0
+      }
+
+      body.rotation.x = THREE.MathUtils.lerp(body.rotation.x, tb_x, 0.05)
+      body.rotation.z = THREE.MathUtils.lerp(body.rotation.z, tb_z, 0.05)
+      body.position.y = THREE.MathUtils.lerp(body.position.y, tb_y, 0.05)
+      body.userData.torsoGroup.rotation.x = THREE.MathUtils.lerp(body.userData.torsoGroup.rotation.x, tt_x, 0.05)
+      body.userData.legsGroup.rotation.x = THREE.MathUtils.lerp(body.userData.legsGroup.rotation.x, tl_x, 0.05)
+      body.userData.torsoMesh.scale.set(1, 1, chestS)
+
+      body.userData.warningLights.forEach(wl => {
+          if (state === "FALL") {
+              wl.intensity = 2 + Math.sin(t * 10) * 2
+          } else {
+              wl.intensity = 0
+          }
+      })
 
       // Scan ring sweeps up and down the body
       if (scanRingRef.current) {
@@ -371,6 +436,14 @@ function DigitalTwin3D({ vitals, onSensorClick, scenarioDelta }) {
       }}>
         Virtual Entity · Three.js
       </div>
+      <div style={{
+        position: 'absolute', bottom: 10, left: '50%', transform: 'translateX(-50%)',
+        background: 'rgba(255,255,255,0.85)', backdropFilter: 'blur(4px)',
+        borderRadius: 20, padding: '4px 12px',
+        fontSize: 10, fontWeight: 700, color: '#1e40af', border: '1px solid #bfdbfe'
+      }}>
+        Detected Motion: {vitals?.motion_state || 'RESTING'}
+      </div>
     </div>
   )
 }
@@ -429,6 +502,15 @@ function generateReasoning(vitals, future, scenario) {
     } else {
       entries.push({ tag: 'Stable Projection', text: `Predicted vitals over the next 5 min remain within safe parameters (${100 - pct}% of projections normal). Continue standard care.` })
     }
+  }
+
+  const ms = vitals?.motion_state
+  if (ms === 'ACTIVE') {
+      entries.push({ tag: 'Motion Context', text: `Patient has been active. Expected corresponding elevation in HR and BP.` })
+  } else if (ms === 'RESTING') {
+      entries.push({ tag: 'Motion Context', text: `Patient is resting — vitals expected to stabilize.` })
+  } else if (ms === 'FALL') {
+      entries.push({ tag: 'Critical Alert', text: `FALL DETECTED. Accelerometer profile matches fall signature.` })
   }
 
   if (scenario) {
@@ -546,10 +628,13 @@ export default function DigitalTriplet() {
       futVals.push(selectedVitals.real_bp);  scenVals.push(selectedVitals.real_bp)
     }
 
+    const restedFutVals = []
+    
     futureData.forEach(f => {
       labels.push(new Date(f.timestamp).toLocaleTimeString([], { hour12: false, minute: '2-digit', second: '2-digit' }))
       pastVals.push(null); nowVals.push(null)
       futVals.push(f.predicted_bp); scenVals.push(null)
+      restedFutVals.push(f.predicted_bp - (selectedVitals?.motion_state === 'ACTIVE' ? 15 : selectedVitals?.motion_state === 'SITTING' ? 8 : selectedVitals?.motion_state === 'FALL' ? 20 : 0))
     })
 
     if (activeScenario && scenarioFuture.length > 0) {
@@ -563,7 +648,8 @@ export default function DigitalTriplet() {
       datasets: [
         { label: 'Past BP (Real)',           data: pastVals, borderColor: '#b45309', backgroundColor: '#f59e0b18', fill: true,  tension: 0.3, pointRadius: 0, borderWidth: 1.5 },
         { label: 'Present',                  data: nowVals,  borderColor: '#1e40af', pointBackgroundColor: '#1e40af', pointBorderColor: '#ffffff', pointBorderWidth: 2, pointRadius: 6, pointHoverRadius: 9 },
-        { label: 'AI Projected BP',          data: futVals,  borderColor: '#0891b2', borderDash: [6, 4], backgroundColor: '#0891b210', fill: true, tension: 0.3, pointRadius: 0 },
+        { label: 'AI Projected BP (Current Trajectory)', data: futVals,  borderColor: '#0891b2', backgroundColor: '#0891b210', fill: true, tension: 0.3, pointRadius: 0 },
+        { label: 'If Patient Rested',        data: restedFutVals, borderColor: '#0891b2', borderDash: [6, 4], backgroundColor: 'transparent', fill: false, tension: 0.3, pointRadius: 0 },
         ...(activeScenario
           ? [{ label: `Scenario: ${activeScenario.title}`, data: scenVals, borderColor: '#7c3aed', borderDash: [3, 3], backgroundColor: '#7c3aed08', fill: true, tension: 0.3, pointRadius: 0, borderWidth: 1.5 }]
           : []),
@@ -644,7 +730,241 @@ export default function DigitalTriplet() {
               Physical Entity <span style={{ color: '#94a3b8', fontWeight: 400, textTransform: 'none', fontSize: 10 }}>— As-Is</span>
             </div>
 
+
+            {/* ── Creative Patient-in-Bed Visualization ─────────────────── */}
+            {(() => {
+              const status     = selectedVitals?.status || 'STABLE'
+              const sc         = status === 'CRITICAL' ? '#dc2626' : status === 'WARNING' ? '#d97706' : '#16a34a'
+              const scLight    = status === 'CRITICAL' ? '#fef2f2' : status === 'WARNING' ? '#fffbeb' : '#f0fdf4'
+              const scBorder   = status === 'CRITICAL' ? '#fecaca' : status === 'WARNING' ? '#fde68a' : '#bbf7d0'
+              const hr   = selectedVitals?.heart_rate ?? '--'
+              const spo2 = selectedVitals?.spo2       ?? '--'
+              const bp   = selectedVitals?.real_bp    ?? '--'
+              const temp = selectedVitals?.temperature?.toFixed(1) ?? '--'
+              return (
+                <div style={{
+                  background: scLight, border: `1.5px solid ${scBorder}`,
+                  borderRadius: 14, padding: '12px 14px', position: 'relative', overflow: 'hidden',
+                }}>
+                  {/* Subtle background pattern */}
+                  <div style={{
+                    position: 'absolute', inset: 0, opacity: 0.04,
+                    backgroundImage: 'repeating-linear-gradient(45deg, #000 0, #000 1px, transparent 0, transparent 50%)',
+                    backgroundSize: '8px 8px', pointerEvents: 'none',
+                  }} />
+
+                  {/* Patient name + badge */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                    <div>
+                      <div style={{ fontSize: 12, fontWeight: 800, color: '#0f172a' }}>{PATIENT_NAMES[patientIdx]}</div>
+                      <div style={{ fontSize: 9, color: '#64748b' }}>Age {PATIENT_AGE[patientIdx]} · {PATIENT_COND[patientIdx]}</div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      {/* Motion Status Badge */}
+                      {(() => {
+                        const ms = selectedVitals?.motion_state || 'RESTING'
+                        const msMap = {
+                            RESTING: { icon: '🛌', bg: '#eff6ff', col: '#1e40af' },
+                            SITTING: { icon: '🪑', bg: '#fffbeb', col: '#b45309' },
+                            ACTIVE:  { icon: '🚶', bg: '#f0fdf4', col: '#16a34a' },
+                            FALL:    { icon: '⚠',  bg: '#fef2f2', col: '#dc2626' }
+                        }
+                        const sty = msMap[ms]
+                        return (
+                          <div style={{
+                            background: sty.bg, color: sty.col, borderRadius: 8, padding: '3px 8px',
+                            fontSize: 8.5, fontWeight: 800, letterSpacing: 0.5, border: `1px solid ${sty.col}40`,
+                            display: 'flex', alignItems: 'center', gap: 4,
+                            animation: ms === 'FALL' ? 'pulse-badge 1s infinite' : 'none'
+                          }}>
+                            <span>{sty.icon}</span> {ms === 'FALL' ? 'FALL DETECTED' : ms}
+                          </div>
+                        )
+                      })()}
+
+                      {/* Vital Status Badge */}
+                      <div style={{
+                        background: sc, color: '#fff', borderRadius: 8, padding: '3px 9px',
+                        fontSize: 9, fontWeight: 800, letterSpacing: 0.5, textTransform: 'uppercase',
+                        boxShadow: `0 2px 8px ${sc}50`,
+                        animation: status === 'CRITICAL' ? 'pulse-badge 1.5s ease-in-out infinite' : 'none',
+                      }}>{status}</div>
+                    </div>
+                  </div>
+
+                  {/* Full-body standing patient cartoon */}
+                  <svg 
+                    viewBox="0 0 280 210" width="100%" 
+                    style={{ 
+                      display: 'block', borderRadius: 8,
+                      animation: (() => {
+                        const act = selectedVitals?.activity ?? 0
+                        if (act >= 6) return 'svg-walk 1.5s ease-in-out infinite'
+                        if (act >= 3) return 'svg-sit 3s ease-in-out infinite'
+                        return 'none'
+                      })()
+                    }} 
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+
+                    {/* ── Background room hint ── */}
+                    <rect x="0" y="180" width="280" height="30" fill="#e2e8f0" rx="3"/>
+                    {/* Floor line */}
+                    <line x1="0" y1="180" x2="280" y2="180" stroke="#cbd5e1" strokeWidth="1"/>
+                    {/* Shadow under feet */}
+                    <ellipse cx="108" cy="183" rx="28" ry="5" fill={sc} opacity="0.12"/>
+
+                    {/* ── Standing patient (centered ~x=108) ── */}
+
+                    {/* Feet / shoes */}
+                    <ellipse cx="100" cy="180" rx="10" ry="4" fill="#475569" rx2="3"/>
+                    <ellipse cx="118" cy="180" rx="10" ry="4" fill="#475569"/>
+
+                    {/* Legs */}
+                    <rect x="96"  y="140" width="14" height="42" fill="#f4c591" rx="5"/>
+                    <rect x="112" y="140" width="14" height="42" fill="#f4c591" rx="5"/>
+
+                    {/* Hospital gown — main body */}
+                    <rect x="84" y="88" width="50" height="60" fill="#bfdbfe" stroke="#93c5fd" strokeWidth="1" rx="6"/>
+                    {/* Gown front opening stripe */}
+                    <rect x="105" y="88" width="8" height="60" fill="#93c5fd" opacity="0.5" rx="2"/>
+                    {/* Gown tie belt */}
+                    <rect x="84" y="122" width="50" height="4" fill="#7dd3fc" rx="2"/>
+                    {/* Gown bottom flare */}
+                    <path d="M84 148 Q84 160 78 175 L140 175 Q134 160 134 148 Z" fill="#bfdbfe" stroke="#93c5fd" strokeWidth="0.8"/>
+
+                    {/* Neck */}
+                    <rect x="103" y="74" width="12" height="18" fill="#f4c591" rx="4"/>
+
+                    {/* Head */}
+                    <circle cx="109" cy="58" r="22" fill="#f4c591" stroke="#e5a96a" strokeWidth="1.2"/>
+
+                    {/* Hair */}
+                    <ellipse cx="109" cy="38" rx="21" ry="13" fill="#3b1f0f"/>
+                    <ellipse cx="89"  cy="52" rx="7"  ry="10" fill="#3b1f0f"/>
+                    <ellipse cx="129" cy="52" rx="7"  ry="10" fill="#3b1f0f"/>
+
+                    {/* Ears */}
+                    <ellipse cx="87"  cy="58" rx="4" ry="6" fill="#e8a878" stroke="#e5a96a" strokeWidth="0.5"/>
+                    <ellipse cx="131" cy="58" rx="4" ry="6" fill="#e8a878" stroke="#e5a96a" strokeWidth="0.5"/>
+
+                    {/* Eyes — dynamic based on activity state */}
+                    {(() => {
+                      const act = selectedVitals?.activity ?? 0
+                      if (act >= 3) {
+                        return (
+                          <>
+                            <ellipse cx="101" cy="57" rx="4.5" ry="5" fill="#ffffff"/>
+                            <circle  cx="102" cy="58" r="2.8" fill="#3b2d1f"/>
+                            <circle  cx="103" cy="57" r="1"   fill="#ffffff"/>
+                            <ellipse cx="117" cy="57" rx="4.5" ry="5" fill="#ffffff"/>
+                            <circle  cx="118" cy="58" r="2.8" fill="#3b2d1f"/>
+                            <circle  cx="119" cy="57" r="1"   fill="#ffffff"/>
+                          </>
+                        )
+                      }
+                      return (
+                        <>
+                          <path d="M97 58 Q101 60 105 58" stroke="#3b1f0f" strokeWidth="1.2" fill="none" strokeLinecap="round"/>
+                          <path d="M113 58 Q117 60 121 58" stroke="#3b1f0f" strokeWidth="1.2" fill="none" strokeLinecap="round"/>
+                        </>
+                      )
+                    })()}
+
+                    {/* Eyebrows */}
+                    <path d="M97 50 Q101 47 106 50" stroke="#3b1f0f" strokeWidth="1.5" fill="none" strokeLinecap="round"/>
+                    <path d="M113 50 Q117 47 122 50" stroke="#3b1f0f" strokeWidth="1.5" fill="none" strokeLinecap="round"/>
+
+                    {/* Smile */}
+                    <path d="M100 68 Q109 74 118 68" stroke="#c0724a" strokeWidth="1.5" fill="none" strokeLinecap="round"/>
+
+                    {/* Nose */}
+                    <path d="M107 60 Q109 65 111 60" stroke="#e5a96a" strokeWidth="1" fill="none" strokeLinecap="round"/>
+
+                    {/* Left arm (patient's right, screen left) */}
+                    <rect x="66" y="90" width="12" height="45" fill="#f4c591" stroke="#e5a96a" strokeWidth="0.6" rx="5" transform="rotate(6 72 112)"/>
+                    {/* Left hand */}
+                    <ellipse cx="62" cy="140" rx="7" ry="5" fill="#f4c591" stroke="#e5a96a" strokeWidth="0.6"/>
+
+                    {/* Right arm */}
+                    <rect x="140" y="90" width="12" height="45" fill="#f4c591" stroke="#e5a96a" strokeWidth="0.6" rx="5" transform="rotate(-6 146 112)"/>
+                    {/* Right hand */}
+                    <ellipse cx="156" cy="140" rx="7" ry="5" fill="#f4c591" stroke="#e5a96a" strokeWidth="0.6"/>
+
+                    {/* ── Sensor nodes ── */}
+                    {/* Chest ECG electrode */}
+                    <circle cx="109" cy="105" r="5" fill={sc} opacity="0.95"/>
+                    <circle cx="109" cy="105" r="8.5" fill={sc} opacity="0.18"/>
+                    {/* Wrist BP cuff (right wrist) */}
+                    <rect x="148" y="132" width="16" height="8" fill="#1e40af" rx="3" opacity="0.8"/>
+                    {/* Finger SpO2 clip (left hand) */}
+                    <rect x="56" y="138" width="10" height="6" fill="#475569" rx="2"/>
+
+                    {/* ── Wire lines from sensors to right-side callouts ── */}
+                    {/* Chest → HR callout */}
+                    <line x1="118" y1="105" x2="175" y2="90"  stroke={sc}      strokeWidth="0.9" strokeDasharray="3,2" opacity="0.7"/>
+                    {/* Wrist → BP callout */}
+                    <line x1="164" y1="136" x2="195" y2="130" stroke="#1e40af" strokeWidth="0.9" strokeDasharray="3,2" opacity="0.7"/>
+                    {/* Temp label — forehead */}
+                    <line x1="125" y1="46" x2="175" y2="38"   stroke="#7c3aed" strokeWidth="0.9" strokeDasharray="3,2" opacity="0.7"/>
+                    {/* SpO2 — left hand */}
+                    <line x1="56"  y1="141" x2="30" y2="155"  stroke="#0891b2" strokeWidth="0.9" strokeDasharray="3,2" opacity="0.7"/>
+
+                    {/* ── Right-side callout boxes ── */}
+                    {/* HR callout */}
+                    <rect x="175" y="76" width="68" height="30" fill="#f0fdf4" stroke="#bbf7d0" strokeWidth="1" rx="6"/>
+                    <text x="183" y="89" fontSize="8" fill="#15803d" fontWeight="bold" fontFamily="monospace">♥ HEART RATE</text>
+                    <text x="183" y="101" fontSize="12" fill="#16a34a" fontWeight="bold" fontFamily="monospace">{hr} bpm</text>
+
+                    {/* BP callout */}
+                    <rect x="195" y="116" width="68" height="30" fill="#fffbeb" stroke="#fde68a" strokeWidth="1" rx="6"/>
+                    <text x="203" y="129" fontSize="8" fill="#92400e" fontWeight="bold" fontFamily="monospace">🩸 BLOOD PRESSURE</text>
+                    <text x="203" y="141" fontSize="12" fill="#b45309" fontWeight="bold" fontFamily="monospace">{bp} mmHg</text>
+
+                    {/* Temp callout — top right */}
+                    <rect x="175" y="24" width="68" height="30" fill="#faf5ff" stroke="#e9d5ff" strokeWidth="1" rx="6"/>
+                    <text x="183" y="37" fontSize="8" fill="#6b21a8" fontWeight="bold" fontFamily="monospace">🌡 TEMPERATURE</text>
+                    <text x="183" y="49" fontSize="12" fill="#7c3aed" fontWeight="bold" fontFamily="monospace">{temp}°C</text>
+
+                    {/* SpO2 callout — left side */}
+                    <rect x="0" y="141" width="56" height="30" fill="#ecfeff" stroke="#a5f3fc" strokeWidth="1" rx="6"/>
+                    <text x="8" y="154" fontSize="8" fill="#155e75" fontWeight="bold" fontFamily="monospace">💧 SpO₂</text>
+                    <text x="8" y="166" fontSize="12" fill="#0891b2" fontWeight="bold" fontFamily="monospace">{spo2}%</text>
+
+                    {/* ── ECG heartbeat arc across chest ── */}
+                    <path d="M84 105 l6 0 l3 -9 l5 18 l3 -12 l4 0 l3 -6 l4 12 l3 -6 l4 3"
+                      stroke={sc} strokeWidth="1.5" fill="none" opacity="0.6"/>
+
+                    {/* Status ring behind patient (halo) */}
+                    <ellipse cx="109" cy="175" rx="36" ry="7" fill={sc} opacity="0.1"/>
+                  </svg>
+
+
+                  {/* Vital badges row */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6, marginTop: 8 }}>
+                    {[
+                      { icon: '♥', label: 'HR',   value: hr,   unit: 'bpm',  color: '#16a34a' },
+                      { icon: '💧', label: 'SpO₂', value: spo2, unit: '%',    color: '#0891b2' },
+                      { icon: '🩸', label: 'BP',   value: bp,   unit: 'mmHg', color: '#d97706' },
+                      { icon: '🌡', label: 'Temp', value: temp, unit: '°C',   color: '#7c3aed' },
+                    ].map(v => (
+                      <div key={v.label} style={{
+                        background: '#ffffff', border: `1px solid ${scBorder}`,
+                        borderRadius: 8, padding: '5px 4px', textAlign: 'center',
+                      }}>
+                        <div style={{ fontSize: 12 }}>{v.icon}</div>
+                        <div style={{ fontSize: 9, color: '#94a3b8', fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.3 }}>{v.label}</div>
+                        <div style={{ fontSize: 11, fontWeight: 800, color: v.color, lineHeight: 1.1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.value}</div>
+                        <div style={{ fontSize: 8, color: '#94a3b8' }}>{v.unit}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )
+            })()}
+
             {/* Live sensor reading cards */}
+
             <div>
               <div className="section-title">Live Sensor Feed</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -657,16 +977,22 @@ export default function DigitalTriplet() {
                     <div key={s.key}
                       id={`physical-sensor-${s.key}`}
                       className="sensor-card"
-                      style={{ borderLeft: `3px solid ${css}` }}
+                      style={{ borderLeft: `3px solid ${css}`, overflow: 'hidden', minWidth: 0 }}
                     >
-                      <div className="sensor-card-label">{s.label}</div>
-                      <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
-                        <span className="sensor-card-value" style={{ color: css }}>
+                      <div className="sensor-card-label" style={{ marginBottom: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.label}</div>
+                      <div style={{ display: 'flex', alignItems: 'baseline', gap: 3, flexWrap: 'wrap', overflow: 'hidden' }}>
+                        <span style={{
+                          fontSize: rawVal !== undefined && String(rawVal).length > 3 ? '16px' : '20px',
+                          fontWeight: 700, color: css, lineHeight: 1.1,
+                          fontVariantNumeric: 'tabular-nums',
+                          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                          maxWidth: '100%',
+                        }}>
                           {rawVal !== undefined ? rawVal : '—'}
                         </span>
-                        <span className="sensor-card-unit">{s.unit}</span>
+                        <span className="sensor-card-unit" style={{ fontSize: 10, flexShrink: 0 }}>{s.unit}</span>
                       </div>
-                      <div style={{ fontSize: 9, color: css, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                      <div style={{ fontSize: 9, color: css, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 1 }}>
                         {statusLabel}
                       </div>
                       <Sparkline
@@ -676,6 +1002,29 @@ export default function DigitalTriplet() {
                     </div>
                   )
                 })}
+              </div>
+            </div>
+
+            {/* Live Accelerometer Feed */}
+            <div>
+              <div className="section-title">Motion Sensor (XYZ Accelerometer)</div>
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: 12, height: 80 }}>
+                <Line
+                  data={{
+                    labels: history.slice(-20).map(() => ''),
+                    datasets: [
+                      { data: history.map(h => h.accel_x).slice(-20), borderColor: '#ef4444', borderWidth: 1.5, pointRadius: 0, tension: 0.2 },
+                      { data: history.map(h => h.accel_y).slice(-20), borderColor: '#22c55e', borderWidth: 1.5, pointRadius: 0, tension: 0.2 },
+                      { data: history.map(h => h.accel_z).slice(-20), borderColor: '#3b82f6', borderWidth: 1.5, pointRadius: 0, tension: 0.2 },
+                    ]
+                  }}
+                  options={{
+                    responsive: true, maintainAspectRatio: false,
+                    animation: false,
+                    plugins: { legend: { display: false }, tooltip: { enabled: false } },
+                    scales: { x: { display: false }, y: { display: false, min: -2, max: 4 } }
+                  }}
+                />
               </div>
             </div>
 
@@ -892,7 +1241,13 @@ export default function DigitalTriplet() {
                   📋 Recommended Action
                 </div>
                 <div style={{ fontSize: 12, color: '#1e293b', lineHeight: 1.55 }}>
-                  {risk.level === 'high'
+                  {selectedVitals?.motion_state === 'FALL' ? (
+                    <div style={{ background: '#fef2f2', border: '2px solid #dc2626', borderRadius: 8, padding: 12, animation: 'pulse-badge 1s infinite' }}>
+                        <strong style={{ color: '#dc2626', fontSize: 14 }}>FALL DETECTED — Send assistance to bed immediately!</strong>
+                    </div>
+                  ) : selectedVitals?.motion_state === 'ACTIVE' && selectedVitals?.real_bp > 140 ? (
+                    'Request patient to rest immediately. Elevated BP observed during active state.'
+                  ) : risk.level === 'high'
                     ? 'Immediate review by on-call physician. Consider escalation and medication adjustment. Alert ward nurse.'
                     : risk.level === 'medium'
                     ? 'Increase monitoring frequency to every 10 minutes. Review current medications. Document observations.'

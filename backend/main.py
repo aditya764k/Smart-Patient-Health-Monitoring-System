@@ -60,7 +60,7 @@ app.add_middleware(
 async def broadcast_vitals():
     global ws_clients, simulator
     while True:
-        await asyncio.sleep(2)
+        await asyncio.sleep(1)
         if ws_clients and simulator:
             vitals = simulator.get_all_vitals()
             message = json.dumps({"type": "vitals", "data": vitals})

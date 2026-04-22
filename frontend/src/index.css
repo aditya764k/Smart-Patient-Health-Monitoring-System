@@ -528,6 +528,20 @@ html, body, #root {
   transition: width 0.6s ease;
 }
 
+@keyframes svg-walk {
+    0% { transform: translateX(-15px) translateY(0px) rotate(0deg); }
+    25% { transform: translateX(0px) translateY(-4px) rotate(2deg); }
+    50% { transform: translateX(15px) translateY(0px) rotate(0deg); }
+    75% { transform: translateX(0px) translateY(-4px) rotate(-2deg); }
+    100% { transform: translateX(-15px) translateY(0px) rotate(0deg); }
+}
+
+@keyframes svg-sit {
+    0% { transform: translateY(0px); }
+    50% { transform: translateY(2px); }
+    100% { transform: translateY(0px); }
+}
+
 @keyframes scanRing {
   0%   { transform: translateY(-1.8px) scaleX(1.0); opacity: 0.7; }
   50%  { transform: translateY(1.8px) scaleX(0.85); opacity: 0.4; }
