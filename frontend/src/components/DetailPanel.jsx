@@ -108,22 +108,37 @@ function ECGWaveform({ heartRate = 72 }) {
     const canvas = canvasRef.current
     if (!canvas) return
     const ctx = canvas.getContext('2d')
-    const w = canvas.offsetWidth || 300, h = 60
+    const h = 60
     const dpr = window.devicePixelRatio || 1
+    let w = canvas.offsetWidth || 300
+    
     canvas.width = w * dpr; canvas.height = h * dpr
     ctx.scale(dpr, dpr)
 
-    const speed = (heartRate / 60) * 3
-    const totalPoints = 200
+    const resizeObserver = new ResizeObserver(entries => {
+      for (let entry of entries) {
+        if (entry.contentRect.width > 0) {
+          w = entry.contentRect.width
+          canvas.width = w * dpr
+          canvas.height = h * dpr
+          ctx.scale(dpr, dpr)
+        }
+      }
+    })
+    resizeObserver.observe(canvas)
+
+    let frameId;
+    const speed = (heartRate / 60) * 1.5
+    const totalPoints = 80
     const period = totalPoints / (heartRate / 60)
 
     function ecgPoint(x) {
       const t = ((x % period) / period)
       if (t < 0.1) return h / 2 + Math.sin(t * 10 * Math.PI) * 3
       if (t < 0.2) return h / 2
-      if (t > 0.42 && t < 0.45) return h / 2 - 22 * Math.sin((t - 0.42) / 0.03 * Math.PI)
-      if (t > 0.45 && t < 0.5) return h / 2 - h * 0.6 * Math.sin((t - 0.45) / 0.05 * Math.PI)
-      if (t > 0.5 && t < 0.54) return h / 2 + 8 * Math.sin((t - 0.5) / 0.04 * Math.PI)
+      if (t > 0.42 && t < 0.45) return h / 2 - 12 * Math.sin((t - 0.42) / 0.03 * Math.PI)
+      if (t > 0.45 && t < 0.5) return h / 2 - 24 * Math.sin((t - 0.45) / 0.05 * Math.PI)
+      if (t > 0.5 && t < 0.54) return h / 2 + 10 * Math.sin((t - 0.5) / 0.04 * Math.PI)
       if (t > 0.6 && t < 0.75) return h / 2 - 8 * Math.sin((t - 0.6) / 0.15 * Math.PI)
       return h / 2
     }
@@ -141,11 +156,14 @@ function ECGWaveform({ heartRate = 72 }) {
       ctx.stroke()
 
       offsetRef.current = (offsetRef.current + speed) % period
-      frameRef.current = requestAnimationFrame(draw)
+      frameId = requestAnimationFrame(draw)
     }
     draw()
 
-    return () => cancelAnimationFrame(frameRef.current)
+    return () => {
+      cancelAnimationFrame(frameId)
+      resizeObserver.disconnect()
+    }
   }, [heartRate])
 
   return (
@@ -310,16 +328,6 @@ export default function DetailPanel({ vitals }) {
         </div>
       </div>
 
-      {/* Trigger Critical */}
-      <button
-        className="btn btn-danger"
-        style={{ width: '100%', justifyContent: 'center' }}
-        onClick={() => {
-          fetch(`http://localhost:8000/patient/${vitals.patient_id}/critical`, { method: 'POST' })
-        }}
-      >
-        ⚠ Trigger Critical Event
-      </button>
     </div>
   )
 }

@@ -58,6 +58,7 @@ app.add_middleware(
 
 # ─── WebSocket Broadcast ───────────────────────────────────────────────────────
 async def broadcast_vitals():
+    global ws_clients, simulator
     while True:
         await asyncio.sleep(2)
         if ws_clients and simulator:
@@ -156,3 +157,59 @@ async def get_embed_url():
     if not ts_client:
         raise HTTPException(503, "ThingSpeak client not ready")
     return {"url": ts_client.get_embed_url()}
+
+
+@app.get("/patient/{patient_id}/future")
+async def get_patient_future(patient_id: int):
+    if not simulator or not ml_model:
+        raise HTTPException(503, "System not ready")
+    if patient_id not in range(1, 6):
+        raise HTTPException(404, f"Patient {patient_id} not found")
+        
+    history = simulator.get_history(patient_id)
+    if not history:
+        return {"patient_id": patient_id, "projections": []}
+        
+    last_reading = history[-1]
+    
+    hr_delta, spo2_delta, temp_delta = 0, 0, 0
+    if len(history) >= 5:
+        hr_delta = (history[-1]['heart_rate'] - history[-5]['heart_rate']) / 5.0
+        spo2_delta = (history[-1]['spo2'] - history[-5]['spo2']) / 5.0
+        temp_delta = (history[-1]['temperature'] - history[-5]['temperature']) / 5.0
+    elif len(history) >= 2:
+        hr_delta = history[-1]['heart_rate'] - history[-2]['heart_rate']
+        spo2_delta = history[-1]['spo2'] - history[-2]['spo2']
+        temp_delta = history[-1]['temperature'] - history[-2]['temperature']
+        
+    from datetime import datetime, timedelta
+    current_time = datetime.utcnow()
+    
+    age = last_reading.get("age", 50)
+    sim_hr = last_reading['heart_rate']
+    sim_spo2 = last_reading['spo2']
+    sim_temp = last_reading['temperature']
+    sim_activity = last_reading['activity']
+    
+    projections = []
+    for i in range(1, 31):
+        sim_hr = max(40, min(180, sim_hr + hr_delta))
+        sim_spo2 = max(70, min(100, sim_spo2 + spo2_delta))
+        sim_temp = max(35, min(42, sim_temp + temp_delta))
+        
+        hr_delta *= 0.95
+        spo2_delta *= 0.95
+        temp_delta *= 0.95
+        
+        predicted_bp = ml_model.predict(sim_hr, sim_spo2, sim_temp, sim_activity, age)
+        point_time = current_time + timedelta(seconds=i * 10)
+        
+        projections.append({
+            "timestamp": point_time.isoformat() + "Z",
+            "heart_rate": round(sim_hr, 1),
+            "spo2": round(sim_spo2, 1),
+            "temperature": round(sim_temp, 2),
+            "predicted_bp": round(predicted_bp, 1),
+        })
+        
+    return {"patient_id": patient_id, "projections": projections}

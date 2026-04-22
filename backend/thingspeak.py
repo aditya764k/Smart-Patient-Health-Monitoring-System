@@ -30,14 +30,21 @@ class ThingSpeakClient:
         else:
             print(f"[ThingSpeak] Configured — Channel: {self.channel_id}")
 
-    async def send(self, patient_id: int, real_bp: float, predicted_bp: float) -> dict:
+    async def send(self, v: dict) -> dict:
         if not self.is_configured:
             return {"success": False, "http_status": 0, "error": "Not configured"}
 
+        status_map = {"STABLE": 0, "WARNING": 1, "CRITICAL": 2}
+        status_val = status_map.get(str(v.get("status", "STABLE")).upper(), 0)
+
         params = {
             "api_key": self.write_key,
-            "field4": round(real_bp, 1),
-            "field5": round(predicted_bp, 1),
+            "field1": round(v.get("heart_rate", 0), 1),
+            "field2": round(v.get("spo2", 0), 1),
+            "field3": round(v.get("temperature", 0), 2),
+            "field4": round(v.get("real_bp", 0), 1),
+            "field5": round(v.get("predicted_bp", 0), 1),
+            "field6": status_val,
         }
 
         timestamp = datetime.utcnow().isoformat() + "Z"
@@ -54,9 +61,13 @@ class ThingSpeakClient:
 
         log_entry = {
             "timestamp": timestamp,
-            "patient_id": patient_id,
-            "real_bp": real_bp,
-            "predicted_bp": predicted_bp,
+            "patient_id": v.get("patient_id"),
+            "heart_rate": v.get("heart_rate"),
+            "spo2": v.get("spo2"),
+            "temperature": v.get("temperature"),
+            "real_bp": v.get("real_bp"),
+            "predicted_bp": v.get("predicted_bp"),
+            "status": v.get("status"),
             "http_status": http_status,
             "success": success,
         }
@@ -76,7 +87,7 @@ class ThingSpeakClient:
         results = []
         vitals_list = get_vitals_fn()
         for v in vitals_list:
-            result = await self.send(v["patient_id"], v["real_bp"], v["predicted_bp"])
+            result = await self.send(v)
             results.append(result)
             await asyncio.sleep(1)  # ThingSpeak rate limiting
         return results
@@ -93,7 +104,7 @@ class ThingSpeakClient:
             for v in vitals_list:
                 if not self._running:
                     break
-                await self.send(v["patient_id"], v["real_bp"], v["predicted_bp"])
+                await self.send(v)
                 await asyncio.sleep(16)  # Free tier: 1 req per 15s
 
     def get_status(self) -> dict:

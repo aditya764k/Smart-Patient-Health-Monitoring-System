@@ -25,13 +25,13 @@ export default function Dashboard() {
       <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '260px 1fr 300px', gap: 0, minHeight: 0 }}>
 
         {/* Left: Patient Grid */}
-        <div style={{ padding: '14px 12px 14px 16px', overflowY: 'auto', borderRight: '1px solid var(--border)' }}>
+        <div style={{ padding: '14px 12px 14px 16px', overflowY: 'auto', borderRight: '1px solid var(--border)', minHeight: 0 }}>
           <div className="section-title">Ward Patients</div>
           <PatientGrid vitals={vitals} selectedId={selectedId} onSelect={handleSelect} />
         </div>
 
         {/* Center: 3D Room */}
-        <div style={{ position: 'relative', overflow: 'hidden' }}>
+        <div style={{ position: 'relative', overflow: 'hidden', minHeight: 0 }}>
           <HospitalRoom3D
             vitals={vitals}
             selectedId={selectedId}
@@ -50,7 +50,7 @@ export default function Dashboard() {
         </div>
 
         {/* Right: Detail Panel */}
-        <div style={{ padding: '14px 16px 14px 12px', borderLeft: '1px solid var(--border)' }}>
+        <div style={{ padding: '14px 16px 14px 12px', borderLeft: '1px solid var(--border)', minHeight: 0 }}>
           <div className="section-title">Patient Monitor</div>
           <div style={{ height: 'calc(100% - 40px)' }}>
             <DetailPanel vitals={selectedPatient} />

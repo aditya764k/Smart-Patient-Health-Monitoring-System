@@ -26,7 +26,7 @@ function HospitalCrossIcon() {
 const NAV_LINKS = [
   { to: '/dashboard', label: 'Dashboard', icon: '⊞' },
   { to: '/analytics', label: 'Analytics', icon: '📊' },
-  { to: '/digital-twin', label: 'Digital Twin', icon: '🧬' },
+  { to: '/digital-triplet', label: 'Digital Triplet', icon: '🧬' },
   { to: '/cloud-monitor', label: 'Cloud Monitor', icon: '☁' },
 ]
 

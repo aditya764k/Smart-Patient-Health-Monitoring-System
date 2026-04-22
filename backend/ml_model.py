@@ -78,7 +78,10 @@ class VirtualSensorModel:
     ) -> float:
         if self.model is None:
             return 0.0
-        features = np.array([[heart_rate, spo2, temperature, activity, age]])
+        features = pd.DataFrame(
+            [[heart_rate, spo2, temperature, activity, age]],
+            columns=self.feature_names
+        )
         return float(self.model.predict(features)[0])
 
     def get_accuracy(self) -> dict:
